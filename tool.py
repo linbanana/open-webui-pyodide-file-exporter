@@ -5,6 +5,8 @@ version: 0.1.0
 description: Export a file from the current browser Pyodide session as an Open WebUI download.
 """
 
+# GitHub profile: https://github.com/linbanana
+
 import base64
 import binascii
 import io
