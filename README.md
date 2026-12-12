@@ -17,6 +17,18 @@ Generate and download Word documents, Excel spreadsheets, PowerPoint presentatio
 
 **Open WebUI project page:** [Pyodide File Exporter](https://openwebui.com/posts/pyodide_file_exporter_9f5ccb0f) · **GitHub:** [linbanana/open-webui-pyodide-file-exporter](https://github.com/linbanana/open-webui-pyodide-file-exporter)
 
+## Before and after
+
+Without the Exporter, generated files remain in the Pyodide Files panel and must be downloaded manually. With the Exporter, the file is attached to the saved chat and can be displayed there.
+
+### Before: Download from Pyodide Files
+
+![Before: the generated PowerPoint remains in the Pyodide Files panel for manual download](OWUI_Pyodide_BEFORE.gif)
+
+### After: Attached to the chat
+
+![After: the PowerPoint is attached to the chat and displayed with a preview](OWUI_Pyodide_AFTER.gif)
+
 ## Why Pyodide File Exporter?
 
 Open WebUI's built-in Pyodide Code Interpreter can generate files directly within the browser environment. However, making those files available for convenient download from the chat can be challenging.
