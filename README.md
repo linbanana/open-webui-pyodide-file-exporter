@@ -2,6 +2,8 @@
 
 An Open WebUI Tool that copies a file created in the browser-based Pyodide environment into the current user's Open WebUI file storage and returns a download link.
 
+**Open WebUI project page:** [Pyodide File Exporter](https://openwebui.com/posts/pyodide_file_exporter_9f5ccb0f) · **GitHub:** [linbanana/open-webui-pyodide-file-exporter](https://github.com/linbanana/open-webui-pyodide-file-exporter)
+
 ## How it works
 
 1. The code interpreter creates a file directly under `/mnt/uploads/`.
