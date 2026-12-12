@@ -1,8 +1,8 @@
 """
 title: Pyodide File Exporter
 author: linbanana
-version: 0.1.0
-description: Export a file from the current browser Pyodide session as an Open WebUI download.
+version: 0.2.0
+description: Export a Pyodide file, attach it to the current Open WebUI chat, and return a download link.
 """
 
 # GitHub profile: https://github.com/linbanana
@@ -25,12 +25,16 @@ class Tools:
         __request__: Request = None,
         __user__: dict = None,
         __metadata__: dict = None,
+        __chat_id__: str = None,
+        __message_id__: str = None,
+        __event_emitter__=None,
     ) -> str:
-        """Export a generated file from /mnt/uploads/ as an authenticated download link.
+        """Export a Pyodide file, attach it to the current saved chat, and return a download link.
 
         Call this after the Pyodide code interpreter has created the file and its exact
         filename is known. The file must be directly inside /mnt/uploads/ and no larger
-        than 10 MiB.
+        than 10 MiB. When chat context is available, the file is attached to the current
+        assistant message and linked to the chat so shared-chat viewers can access it.
 
         :param filename: Exact filename in the current Pyodide /mnt/uploads/ directory.
         """
@@ -157,4 +161,122 @@ print(json.dumps({{
             .replace("[", "\\[")
             .replace("]", "\\]")
         )
-        return f"已匯出檔案：[{link_filename}]({download_url})"
+
+        def export_result(
+            status: str,
+            message: str,
+            *,
+            attachment_saved: bool = False,
+            share_access_saved: bool = False,
+            **extra,
+        ) -> str:
+            result = {
+                "status": status,
+                "file_id": file_id,
+                "display_path": file_id,
+                "filename": filename,
+                "attachment_saved": attachment_saved,
+                "share_access_saved": share_access_saved,
+                "download_url": download_url,
+                "message": message,
+                **extra,
+            }
+            return (
+                json.dumps(result, ensure_ascii=False)
+                + f"\n\n備用下載連結：[{link_filename}]({download_url})"
+            )
+
+        metadata = __metadata__ if isinstance(__metadata__, dict) else {}
+        chat_id = __chat_id__ or metadata.get("chat_id")
+        if not chat_id or not __message_id__:
+            return export_result(
+                "uploaded_only",
+                "The file was uploaded, but a saved chat and assistant message were not available for attachment. Call display_file with display_path to show it; use the download link as a fallback.",
+            )
+
+        from open_webui.utils.chat_id import is_saved_chat_id
+
+        if not is_saved_chat_id(chat_id):
+            return export_result(
+                "uploaded_only",
+                "The file was uploaded, but this is not a saved chat, so it could not be attached to chat history. Call display_file with display_path to show it; use the download link as a fallback.",
+            )
+
+        from open_webui.models.chats import Chats
+
+        attachment = {
+            "type": "file",
+            "id": file_id,
+            "url": file_id,
+            "name": filename,
+            "filename": filename,
+            "content_type": content_type,
+            "size": file_size,
+        }
+
+        try:
+            chat_files = await Chats.add_message_files_by_id_and_message_id(
+                chat_id,
+                __message_id__,
+                [attachment],
+            )
+        except Exception as error:
+            return export_result(
+                "partial_success",
+                f"The file was uploaded, but chat attachment failed ({type(error).__name__}). Call display_file with display_path to show it; use the download link as a fallback.",
+            )
+
+        if not isinstance(chat_files, list) or not any(
+            isinstance(item, dict) and item.get("id") == file_id
+            for item in chat_files
+        ):
+            return export_result(
+                "partial_success",
+                "The file was uploaded, but Open WebUI did not confirm the chat attachment. Call display_file with display_path to show it; use the download link as a fallback.",
+            )
+
+        event_error = None
+        if __event_emitter__:
+            try:
+                await __event_emitter__(
+                    {
+                        "type": "chat:message:files",
+                        "data": {"files": chat_files},
+                    }
+                )
+            except Exception as error:
+                event_error = type(error).__name__
+
+        try:
+            chat_file_records = await Chats.insert_chat_files(
+                chat_id,
+                __message_id__,
+                [file_id],
+                __user__["id"],
+            )
+        except Exception as error:
+            return export_result(
+                "partial_success",
+                f"The file is attached to this chat, but its shared-chat access link could not be saved ({type(error).__name__}). Shared viewers may not be able to open it. Call display_file with display_path to show it; use the download link as a fallback.",
+                attachment_saved=True,
+                display_event_error=event_error,
+            )
+
+        if not isinstance(chat_file_records, list) or not any(
+            getattr(item, "file_id", None) == file_id
+            for item in chat_file_records
+        ):
+            return export_result(
+                "partial_success",
+                "The file is attached to this chat, but Open WebUI did not confirm its shared-chat access link. Shared viewers may not be able to open it. Call display_file with display_path to show it; use the download link as a fallback.",
+                attachment_saved=True,
+                display_event_error=event_error,
+            )
+
+        return export_result(
+            "success",
+            "The file is attached to this chat and linked for shared-chat access. Create or refresh the shared-chat link after attaching so recipients can see the file. Call display_file with display_path to show it.",
+            attachment_saved=True,
+            share_access_saved=True,
+            display_event_error=event_error,
+        )
